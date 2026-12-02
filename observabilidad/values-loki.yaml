@@ -1,0 +1,60 @@
+deploymentMode: SingleBinary
+
+loki:
+  # Requisito: sin multi-tenancy
+  auth_enabled: false
+
+  commonConfig:
+    replication_factor: 1      # una sola instancia, no hay réplicas
+
+  storage:
+    type: filesystem
+
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+  limits_config:
+    volume_enabled: true       # habilita el histograma de volumen en Grafana Explore
+
+# El único componente que corre
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+# Componentes de los modos distribuidos: apagados
+backend:        { replicas: 0 }
+read:           { replicas: 0 }
+write:          { replicas: 0 }
+ingester:       { replicas: 0 }
+querier:        { replicas: 0 }
+queryFrontend:  { replicas: 0 }
+queryScheduler: { replicas: 0 }
+distributor:    { replicas: 0 }
+compactor:      { replicas: 0 }
+indexGateway:   { replicas: 0 }
+
+# Extras que no necesitamos y consumen memoria
+chunksCache:  { enabled: false }   # memcached: por defecto pide ~8 GB de RAM
+resultsCache: { enabled: false }
+gateway:      { enabled: false }
+lokiCanary:   { enabled: false }
+test:         { enabled: false }
+minio:        { enabled: false }
+sidecar:
+  rules:
+    enabled: false

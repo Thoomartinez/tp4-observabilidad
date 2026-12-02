@@ -1,0 +1,80 @@
+alloy:
+  configMap:
+    create: true
+    content: |-
+      // ---------------------------------------------------------------
+      // 1) DESCUBRIMIENTO: pods del clúster que corren en ESTE nodo
+      // ---------------------------------------------------------------
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // 2) LABELS: de la metadata de Kubernetes a labels de Loki
+      // ---------------------------------------------------------------
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          // label del pod app.kubernetes.io/name (. y / se convierten en _)
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+      }
+
+      // ---------------------------------------------------------------
+      // 3) LECTURA: obtiene los logs de cada contenedor vía API de Kubernetes
+      // ---------------------------------------------------------------
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.pods.receiver]
+      }
+
+      // ---------------------------------------------------------------
+      // 4) PROCESAMIENTO: solo para la API, extraer "level" del JSON
+      // ---------------------------------------------------------------
+      loki.process "pods" {
+        stage.match {
+          selector = "{app=\"gamecloud-ranking\"}"
+
+          stage.json {
+            expressions = { level = "level" }   // campo del JSON → valor extraído
+          }
+          stage.labels {
+            values = { level = "level" }        // valor extraído → label de Loki
+          }
+        }
+        forward_to = [loki.write.default.receiver]
+      }
+
+      // ---------------------------------------------------------------
+      // 5) ENVÍO a Loki
+      // ---------------------------------------------------------------
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.observabilidad.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

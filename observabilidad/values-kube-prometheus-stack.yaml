@@ -1,0 +1,51 @@
+# --- Alertmanager ---
+alertmanager:
+  enabled: false
+
+# --- Grafana ---
+grafana:
+  adminPassword: admin
+
+  resources:
+    requests:
+      cpu: 200m
+      memory: 384Mi
+    limits:
+      memory: 1Gi
+
+  readinessProbe:
+    timeoutSeconds: 5    # por defecto es 1 s: demasiado poco para una pausa breve
+  livenessProbe:
+    timeoutSeconds: 30
+    failureThreshold: 10 # reiniciar solo si está colgado de verdad (~100 s seguidos)
+
+  persistence:
+    enabled: true
+    size: 1Gi
+
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.observabilidad.svc.cluster.local:3100
+      isDefault: false
+
+# --- Prometheus ---
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+
+# --- Control plane ---
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
